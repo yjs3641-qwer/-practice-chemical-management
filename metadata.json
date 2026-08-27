@@ -1,0 +1,6 @@
+{
+  "name": "화학시약 재고 관리 시스템",
+  "description": "연구실 화학시약 재고 현황, 입출고 관리, 유효기간 및 위험물 관리, CSV/XLSX 업로드 및 분석 대시보드",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
