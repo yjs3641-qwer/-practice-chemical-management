@@ -1,22 +1,26 @@
 import React, { useState, useMemo } from 'react';
 import { Reagent, FilterState } from '../types';
-import { Search, Filter, Plus, Edit3, Trash2, ArrowUpDown, ChevronLeft, ChevronRight, Download, RefreshCw, AlertTriangle, Check, MinusCircle, PlusCircle } from 'lucide-react';
+import { Search, Filter, Plus, Edit3, Trash2, ArrowUpDown, ChevronLeft, ChevronRight, Download, RefreshCw, AlertTriangle, Check, MinusCircle, PlusCircle, FileText } from 'lucide-react';
 
 interface InventoryTableProps {
   reagents: Reagent[];
+  userNotes: Record<string, string>;
   onAddReagent: () => void;
   onEditReagent: (reagent: Reagent) => void;
   onDeleteReagent: (reagentId: string) => void;
   onQuickDispense: (reagent: Reagent) => void;
+  onOpenNote: (reagent: Reagent) => void;
   onExportCsv: () => void;
 }
 
 export const InventoryTable: React.FC<InventoryTableProps> = ({
   reagents,
+  userNotes,
   onAddReagent,
   onEditReagent,
   onDeleteReagent,
   onQuickDispense,
+  onOpenNote,
   onExportCsv,
 }) => {
   const [filters, setFilters] = useState<FilterState>({
@@ -266,6 +270,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
                 </th>
                 <th className="py-3 px-4">담당자</th>
                 <th className="py-3 px-4">비고</th>
+                <th className="py-3 px-4 text-center">개인노트</th>
                 <th className="py-3 px-4 text-center">관리</th>
               </tr>
             </thead>
@@ -333,6 +338,20 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
                       <td className="py-3 px-4 text-slate-600">{r.emp_name}</td>
                       <td className="py-3 px-4 text-slate-500 text-xs truncate max-w-[120px]" title={r.remark}>
                         {r.remark || '-'}
+                      </td>
+                      <td className="py-3 px-4 text-center">
+                        <button
+                          onClick={() => onOpenNote(r)}
+                          className={`px-2.5 py-1 rounded-lg transition-colors inline-flex items-center gap-1 text-xs font-medium ${
+                            userNotes[r.reagent_id]
+                              ? 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200 border border-indigo-200'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200'
+                          }`}
+                          title={userNotes[r.reagent_id] ? `작성된 노트: ${userNotes[r.reagent_id]}` : '개인 노트 작성'}
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>{userNotes[r.reagent_id] ? '노트 있음' : '작성'}</span>
+                        </button>
                       </td>
                       <td className="py-3 px-4 text-center">
                         <div className="flex items-center justify-center gap-1">

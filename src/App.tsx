@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Reagent, ActiveTab } from './types';
 import { INITIAL_REAGENTS } from './data/initialReagents';
 import { getSupabaseClient } from './lib/supabase';
+import { fetchUserNotes, saveUserNote } from './lib/supabaseNotes';
 import { Navbar } from './components/Navbar';
 import { Dashboard } from './components/Dashboard';
 import { InventoryTable } from './components/InventoryTable';
@@ -12,6 +13,8 @@ import { ImportExportModal } from './components/ImportExportModal';
 import { PrdModal } from './components/PrdModal';
 import { AuthScreen } from './components/AuthScreen';
 import { SupabaseConfigModal } from './components/SupabaseConfigModal';
+import { ReagentNoteModal } from './components/ReagentNoteModal';
+import { SqlGuideModal } from './components/SqlGuideModal';
 
 const STORAGE_KEY = 'lab_reagent_inventory_data_v1';
 
@@ -19,6 +22,12 @@ export default function App() {
   const [session, setSession] = useState<any>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isSupabaseConfigOpen, setIsSupabaseConfigOpen] = useState(false);
+  const [isSqlGuideOpen, setIsSqlGuideOpen] = useState(false);
+
+  // User private notes map: { [reagent_id]: note_text }
+  const [userNotes, setUserNotes] = useState<Record<string, string>>({});
+  const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
+  const [selectedReagentForNote, setSelectedReagentForNote] = useState<Reagent | null>(null);
 
   const [reagents, setReagents] = useState<Reagent[]>(() => {
     try {
@@ -47,7 +56,7 @@ export default function App() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isPrdModalOpen, setIsPrdModalOpen] = useState(false);
 
-  // Check Supabase Auth session on mount
+  // Check Supabase Auth session on mount and load user notes
   useEffect(() => {
     const client = getSupabaseClient();
     if (!client) {
@@ -55,15 +64,25 @@ export default function App() {
       return;
     }
 
-    client.auth.getSession().then(({ data: { session } }) => {
+    client.auth.getSession().then(async ({ data: { session } }) => {
       setSession(session);
+      if (session?.user?.id) {
+        const notes = await fetchUserNotes(session.user.id);
+        setUserNotes(notes);
+      }
       setAuthLoading(false);
     });
 
     const {
       data: { subscription },
-    } = client.auth.onAuthStateChange((_event, session) => {
+    } = client.auth.onAuthStateChange(async (_event, session) => {
       setSession(session);
+      if (session?.user?.id) {
+        const notes = await fetchUserNotes(session.user.id);
+        setUserNotes(notes);
+      } else {
+        setUserNotes({});
+      }
       setAuthLoading(false);
     });
 
@@ -72,7 +91,7 @@ export default function App() {
     };
   }, []);
 
-  // Sync to localStorage
+  // Sync reagents to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(reagents));
@@ -122,6 +141,16 @@ export default function App() {
       await client.auth.signOut();
     }
     setSession(null);
+    setUserNotes({});
+  };
+
+  const handleSaveNote = async (reagentId: string, noteText: string) => {
+    const userId = session?.user?.id || 'local_user';
+    await saveUserNote(userId, reagentId, noteText);
+    setUserNotes(prev => ({
+      ...prev,
+      [reagentId]: noteText,
+    }));
   };
 
   const handleExportCsv = () => {
@@ -176,23 +205,29 @@ export default function App() {
     return (
       <>
         <AuthScreen
-          onLoginSuccess={() => {
+          onLoginSuccess={async () => {
             const client = getSupabaseClient();
-            client?.auth.getSession().then(({ data: { session } }) => {
-              setSession(session);
-            });
+            const { data: { session } } = await client!.auth.getSession();
+            setSession(session);
+            if (session?.user?.id) {
+              const notes = await fetchUserNotes(session.user.id);
+              setUserNotes(notes);
+            }
           }}
           onOpenConfig={() => setIsSupabaseConfigOpen(true)}
         />
         <SupabaseConfigModal
           isOpen={isSupabaseConfigOpen}
           onClose={() => setIsSupabaseConfigOpen(false)}
-          onConfigured={() => {
+          onConfigured={async () => {
             setIsSupabaseConfigOpen(false);
             const client = getSupabaseClient();
-            client?.auth.getSession().then(({ data: { session } }) => {
-              setSession(session);
-            });
+            const { data: { session } } = await client!.auth.getSession();
+            setSession(session);
+            if (session?.user?.id) {
+              const notes = await fetchUserNotes(session.user.id);
+              setUserNotes(notes);
+            }
           }}
         />
       </>
@@ -227,6 +262,7 @@ export default function App() {
         {activeTab === 'inventory' && (
           <InventoryTable
             reagents={reagents}
+            userNotes={userNotes}
             onAddReagent={() => {
               setEditingReagent(null);
               setIsAddModalOpen(true);
@@ -239,6 +275,10 @@ export default function App() {
             onQuickDispense={(r) => {
               setDispensingReagent(r);
               setIsDispenseModalOpen(true);
+            }}
+            onOpenNote={(r) => {
+              setSelectedReagentForNote(r);
+              setIsNoteModalOpen(true);
             }}
             onExportCsv={handleExportCsv}
           />
@@ -260,13 +300,16 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
             <p className="font-semibold text-slate-300">연구실 화학시약 재고 및 안전 관리 시스템</p>
-            <p className="mt-0.5">Supabase Auth 인증 연동 완료 ({session?.user?.email})</p>
+            <p className="mt-0.5">Supabase Auth 인증 및 연구원별 개인 노트 연동 완료 ({session?.user?.email})</p>
           </div>
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-4 flex-wrap">
+            <button onClick={() => setIsSqlGuideOpen(true)} className="hover:text-white transition-colors text-emerald-400 font-medium">
+              Supabase SQL 가이드 (노트)
+            </button>
             <button onClick={() => setIsPrdModalOpen(true)} className="hover:text-white transition-colors">
               PRD 문서 확인
             </button>
-            <button onClick={() => setIsSupabaseConfigOpen(true)} className="hover:text-white transition-colors text-emerald-400">
+            <button onClick={() => setIsSupabaseConfigOpen(true)} className="hover:text-white transition-colors">
               Supabase 설정
             </button>
             <button onClick={handleLogout} className="hover:text-rose-400 transition-colors">
@@ -313,13 +356,33 @@ export default function App() {
       <SupabaseConfigModal
         isOpen={isSupabaseConfigOpen}
         onClose={() => setIsSupabaseConfigOpen(false)}
-        onConfigured={() => {
+        onConfigured={async () => {
           setIsSupabaseConfigOpen(false);
           const client = getSupabaseClient();
-          client?.auth.getSession().then(({ data: { session } }) => {
-            setSession(session);
-          });
+          const { data: { session } } = await client!.auth.getSession();
+          setSession(session);
+          if (session?.user?.id) {
+            const notes = await fetchUserNotes(session.user.id);
+            setUserNotes(notes);
+          }
         }}
+      />
+
+      <ReagentNoteModal
+        isOpen={isNoteModalOpen}
+        onClose={() => {
+          setIsNoteModalOpen(false);
+          setSelectedReagentForNote(null);
+        }}
+        reagent={selectedReagentForNote}
+        currentNote={selectedReagentForNote ? userNotes[selectedReagentForNote.reagent_id] || '' : ''}
+        onSaveNote={handleSaveNote}
+        userEmail={session?.user?.email}
+      />
+
+      <SqlGuideModal
+        isOpen={isSqlGuideOpen}
+        onClose={() => setIsSqlGuideOpen(false)}
       />
     </div>
   );
