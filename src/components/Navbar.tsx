@@ -1,14 +1,17 @@
 import React from 'react';
 import { ActiveTab, Reagent } from '../types';
-import { Beaker, BarChart3, AlertTriangle, Upload, FileText, Plus, Database, RefreshCw } from 'lucide-react';
+import { Beaker, BarChart3, AlertTriangle, Upload, FileText, Plus, Database, RefreshCw, LogOut, Settings, User } from 'lucide-react';
 
 interface NavbarProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
   reagents: Reagent[];
+  userEmail?: string | null;
   onOpenAddModal: () => void;
   onOpenImportModal: () => void;
   onOpenPrdModal: () => void;
+  onOpenSupabaseConfig: () => void;
+  onLogout: () => void;
   onResetData: () => void;
 }
 
@@ -16,13 +19,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
   setActiveTab,
   reagents,
+  userEmail,
   onOpenAddModal,
   onOpenImportModal,
   onOpenPrdModal,
+  onOpenSupabaseConfig,
+  onLogout,
   onResetData,
 }) => {
-  // Calculate alerts count (expired or expiring within 30 days, or missing remain_qty)
-  const today = new Date().toISOString().split('T')[0];
+  // Calculate alerts count (expired or expiring within 30 days)
   const thirtyDaysLater = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
   const alertCount = reagents.filter(r => {
@@ -92,7 +97,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </nav>
 
-          {/* Action Buttons */}
+          {/* Action Buttons & User Profile */}
           <div className="flex items-center space-x-2">
             <button
               onClick={onOpenAddModal}
@@ -122,6 +127,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             <button
+              onClick={onOpenSupabaseConfig}
+              className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+              title="Supabase 설정"
+            >
+              <Settings className="w-4 h-4 text-emerald-400" />
+            </button>
+
+            <button
               onClick={() => {
                 if (window.confirm('기본 샘플 데이터(80건)로 초기화하시겠습니까? (현재 수정 사항은 초기화됩니다)')) {
                   onResetData();
@@ -132,38 +145,67 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <RefreshCw className="w-4 h-4" />
             </button>
+
+            {/* User Info & Logout */}
+            <div className="hidden lg:flex items-center gap-2 pl-2 ml-2 border-l border-slate-800">
+              <div className="text-right">
+                <div className="text-xs font-medium text-slate-200 max-w-[150px] truncate" title={userEmail || ''}>
+                  {userEmail || '사용자'}
+                </div>
+                <div className="text-[10px] text-emerald-400">인증됨 (Supabase)</div>
+              </div>
+              <button
+                onClick={onLogout}
+                className="p-2 bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-400 rounded-lg transition-colors border border-slate-700"
+                title="로그아웃"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Mobile Navigation bar */}
-        <div className="flex md:hidden py-2 border-t border-slate-800 space-x-2 overflow-x-auto">
-          <button
-            onClick={() => setActiveTab('dashboard')}
-            className={`flex items-center space-x-1 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
-              activeTab === 'dashboard' ? 'bg-blue-600 text-white' : 'text-slate-300 bg-slate-800'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>대시보드</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('inventory')}
-            className={`flex items-center space-x-1 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
-              activeTab === 'inventory' ? 'bg-blue-600 text-white' : 'text-slate-300 bg-slate-800'
-            }`}
-          >
-            <Database className="w-3.5 h-3.5" />
-            <span>재고 목록</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('alerts')}
-            className={`flex items-center space-x-1 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap relative ${
-              activeTab === 'alerts' ? 'bg-blue-600 text-white' : 'text-slate-300 bg-slate-800'
-            }`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <span>알림 ({alertCount})</span>
-          </button>
+        {/* Mobile Navigation bar & User status */}
+        <div className="flex md:hidden py-2 border-t border-slate-800 items-center justify-between">
+          <div className="flex space-x-2 overflow-x-auto">
+            <button
+              onClick={() => setActiveTab('dashboard')}
+              className={`flex items-center space-x-1 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
+                activeTab === 'dashboard' ? 'bg-blue-600 text-white' : 'text-slate-300 bg-slate-800'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>대시보드</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('inventory')}
+              className={`flex items-center space-x-1 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
+                activeTab === 'inventory' ? 'bg-blue-600 text-white' : 'text-slate-300 bg-slate-800'
+              }`}
+            >
+              <Database className="w-3.5 h-3.5" />
+              <span>재고 목록</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('alerts')}
+              className={`flex items-center space-x-1 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap relative ${
+                activeTab === 'alerts' ? 'bg-blue-600 text-white' : 'text-slate-300 bg-slate-800'
+              }`}
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              <span>알림 ({alertCount})</span>
+            </button>
+          </div>
+          <div className="flex items-center gap-1 pl-2 border-l border-slate-800">
+            <button
+              onClick={onLogout}
+              className="p-1.5 bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-400 rounded transition-colors text-xs flex items-center gap-1"
+              title="로그아웃"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>로그아웃</span>
+            </button>
+          </div>
         </div>
       </div>
     </header>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Reagent, ActiveTab } from './types';
 import { INITIAL_REAGENTS } from './data/initialReagents';
+import { getSupabaseClient } from './lib/supabase';
 import { Navbar } from './components/Navbar';
 import { Dashboard } from './components/Dashboard';
 import { InventoryTable } from './components/InventoryTable';
@@ -9,10 +10,16 @@ import { ReagentModal } from './components/ReagentModal';
 import { DispenseModal } from './components/DispenseModal';
 import { ImportExportModal } from './components/ImportExportModal';
 import { PrdModal } from './components/PrdModal';
+import { AuthScreen } from './components/AuthScreen';
+import { SupabaseConfigModal } from './components/SupabaseConfigModal';
 
 const STORAGE_KEY = 'lab_reagent_inventory_data_v1';
 
 export default function App() {
+  const [session, setSession] = useState<any>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [isSupabaseConfigOpen, setIsSupabaseConfigOpen] = useState(false);
+
   const [reagents, setReagents] = useState<Reagent[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -39,6 +46,31 @@ export default function App() {
 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isPrdModalOpen, setIsPrdModalOpen] = useState(false);
+
+  // Check Supabase Auth session on mount
+  useEffect(() => {
+    const client = getSupabaseClient();
+    if (!client) {
+      setAuthLoading(false);
+      return;
+    }
+
+    client.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      setAuthLoading(false);
+    });
+
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+      setAuthLoading(false);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
 
   // Sync to localStorage
   useEffect(() => {
@@ -84,6 +116,14 @@ export default function App() {
     localStorage.removeItem(STORAGE_KEY);
   };
 
+  const handleLogout = async () => {
+    const client = getSupabaseClient();
+    if (client) {
+      await client.auth.signOut();
+    }
+    setSession(null);
+  };
+
   const handleExportCsv = () => {
     const headers = [
       'reagent_id', 'reagent_name', 'cas_no', 'hazard_class', 
@@ -120,6 +160,45 @@ export default function App() {
     document.body.removeChild(link);
   };
 
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white">
+        <div className="animate-pulse flex flex-col items-center gap-3">
+          <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+          <p className="text-sm text-slate-400">인증 상태 확인 중...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // If not logged in, show AuthScreen
+  if (!session) {
+    return (
+      <>
+        <AuthScreen
+          onLoginSuccess={() => {
+            const client = getSupabaseClient();
+            client?.auth.getSession().then(({ data: { session } }) => {
+              setSession(session);
+            });
+          }}
+          onOpenConfig={() => setIsSupabaseConfigOpen(true)}
+        />
+        <SupabaseConfigModal
+          isOpen={isSupabaseConfigOpen}
+          onClose={() => setIsSupabaseConfigOpen(false)}
+          onConfigured={() => {
+            setIsSupabaseConfigOpen(false);
+            const client = getSupabaseClient();
+            client?.auth.getSession().then(({ data: { session } }) => {
+              setSession(session);
+            });
+          }}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans text-slate-900 antialiased">
       {/* Navbar */}
@@ -127,12 +206,15 @@ export default function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         reagents={reagents}
+        userEmail={session?.user?.email}
         onOpenAddModal={() => {
           setEditingReagent(null);
           setIsAddModalOpen(true);
         }}
         onOpenImportModal={() => setIsImportModalOpen(true)}
         onOpenPrdModal={() => setIsPrdModalOpen(true)}
+        onOpenSupabaseConfig={() => setIsSupabaseConfigOpen(true)}
+        onLogout={handleLogout}
         onResetData={handleResetData}
       />
 
@@ -178,17 +260,17 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
             <p className="font-semibold text-slate-300">연구실 화학시약 재고 및 안전 관리 시스템</p>
-            <p className="mt-0.5">Google AI Studio Build 프론트엔드 단독 React SPA (LocalStorage 지속성 보장)</p>
+            <p className="mt-0.5">Supabase Auth 인증 연동 완료 ({session?.user?.email})</p>
           </div>
           <div className="flex items-center space-x-4">
             <button onClick={() => setIsPrdModalOpen(true)} className="hover:text-white transition-colors">
               PRD 문서 확인
             </button>
-            <button onClick={() => setActiveTab('inventory')} className="hover:text-white transition-colors">
-              재고 대장
+            <button onClick={() => setIsSupabaseConfigOpen(true)} className="hover:text-white transition-colors text-emerald-400">
+              Supabase 설정
             </button>
-            <button onClick={() => setActiveTab('alerts')} className="hover:text-white transition-colors">
-              안전 알림 센터
+            <button onClick={handleLogout} className="hover:text-rose-400 transition-colors">
+              로그아웃
             </button>
           </div>
         </div>
@@ -226,6 +308,18 @@ export default function App() {
       <PrdModal
         isOpen={isPrdModalOpen}
         onClose={() => setIsPrdModalOpen(false)}
+      />
+
+      <SupabaseConfigModal
+        isOpen={isSupabaseConfigOpen}
+        onClose={() => setIsSupabaseConfigOpen(false)}
+        onConfigured={() => {
+          setIsSupabaseConfigOpen(false);
+          const client = getSupabaseClient();
+          client?.auth.getSession().then(({ data: { session } }) => {
+            setSession(session);
+          });
+        }}
       />
     </div>
   );
